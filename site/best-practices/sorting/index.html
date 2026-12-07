@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What sorting your Parquet is really worth</title>
+<meta name="description" content="Sorting makes the file 48% smaller — and it makes a lookup read 4.9 times fewer bytes, because the row groups stop overlapping. The second effect is the one that matters.">
+<link rel="canonical" href="https://sumimi.dev/parquet/best-practices/sorting/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Parquet, measured">
+<meta property="og:title" content="What sorting your Parquet is really worth">
+<meta property="og:description" content="Sorting makes the file 48% smaller — and it makes a lookup read 4.9 times fewer bytes, because the row groups stop overlapping. The second effect is the one that matters.">
+<meta property="og:image" content="https://sumimi.dev/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="What sorting your Parquet is really worth">
+<meta name="twitter:description" content="Sorting makes the file 48% smaller — and it makes a lookup read 4.9 times fewer bytes, because the row groups stop overlapping. The second effect is the one that matters.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="../../../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23f97316'%3E%3Cellipse cx='7.4' cy='13.2' rx='2.9' ry='3.9' transform='rotate(-20 7.4 13.2)'/%3E%3Cellipse cx='12.8' cy='8.8' rx='2.8' ry='3.9' transform='rotate(-7 12.8 8.8)'/%3E%3Cellipse cx='19.2' cy='8.8' rx='2.8' ry='3.9' transform='rotate(7 19.2 8.8)'/%3E%3Cellipse cx='24.6' cy='13.2' rx='2.9' ry='3.9' transform='rotate(20 24.6 13.2)'/%3E%3Cpath d='M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg><span>Parquet</span></a>
+<nav class="site-nav" aria-label="Main"><ul>
+<li><a href="../../../">Home</a></li>
+<li><a href="../../../docs/">Docs</a></li>
+<li><a href="../../../blog/">Blog</a></li>
+<li><a href="../../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul></nav>
+</div></header>
+<main id="main"><div class="wrap">
+<p class="post-meta"><time datetime="2026-12-07">7 December 2026</time></p>
+<h1 class="page-title">What sorting your Parquet is really worth</h1>
+<p class="page-lede">Everyone quotes the file size. The bigger effect is on reads: the same rows, sorted or not, differ by nearly five times in the bytes a lookup has to fetch.</p>
+<article class="post-body">
+<h2>Two effects, one cause</h2>
+<p>Sorting the rows before writing them does two things at once:</p>
+<ol>
+<li><strong>Similar values end up next to each other</strong>, so the compressor has less to work with and the file gets smaller.</li>
+<li><strong>Each row group's min and max stop overlapping</strong>, so a reader can skip the row groups that cannot contain the value it is looking for.</li>
+</ol>
+<p>The second effect is the one that decides whether a query is cheap, and it is much bigger than the first.</p>
+<h2>What we measured</h2>
+<p>20,000 rows — a sequential id, a low-cardinality country, one constant column — written with zstd level 1, row groups of 2,000 rows. The only difference between the two files is the order of the rows.</p>
+<table><thead><tr>
+<th></th>
+<th>the file</th>
+<th>a lookup for <code>id &gt; 19000</code></th>
+</tr></thead><tbody>
+<tr>
+<td>sorted</td>
+<td>30,417 bytes</td>
+<td><strong>8,737 bytes</strong> (1 of 10 row groups)</td>
+</tr>
+<tr>
+<td>shuffled</td>
+<td>45,086 bytes</td>
+<td><strong>42,516 bytes</strong> (10 of 10 row groups)</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>+48.2%</strong></td>
+<td><strong>4.9× the bytes</strong></td>
+</tr>
+</tbody></table>
+<p>Two things to notice. The file is 48% bigger when shuffled — that is the number everybody quotes. And the lookup reads <strong>4.9 times as many bytes</strong>, because with shuffled rows every row group's range covers the whole id space, so every row group <em>might</em> contain the value and every one has to be read.</p>
+<h2>Why the statistics stop working</h2>
+<p>A row group's statistics are its minimum and maximum. A reader asks: could my value be between these two? If the groups are sorted, each one covers its own slice of the id space and the answer is "no" for all but one.</p>
+<p>Shuffled, every group spans the entire range, so the answer is "maybe" for all of them — and "maybe" means the reader reads them. <strong>This is the most common reason teams conclude that Parquet statistics do not work.</strong></p>
+<h2>What to sort by</h2>
+<p>The column you filter on. Not the column you aggregate on, and not the one that looks tidy:</p>
+<ul>
+<li>A <strong>point lookup</strong> (<code>WHERE id = 42</code>) wants the sort key to be the id.</li>
+<li>A <strong>range</strong> (<code>WHERE created_at &gt; '2026-01-01'</code>) wants the timestamp.</li>
+<li>Sorting by two columns (<code>day, customer_id</code>) is fine, and the first one decides how much gets skipped.</li>
+</ul>
+<p>In our own product the sort key is the day, then the visit id, then the event id inside the visit — the order that lets a query skip days first, then visits, then events.</p>
+<h2>The cost of sorting</h2>
+<p>Sorting is not free: it is a pass over the data, and for data larger than memory it is an external sort. Three ways to pay less:</p>
+<ul>
+<li><strong>Sort once, at the cold tier.</strong> If your rows are written in arrival order and sealed into Parquet later, sort them there, not on the hot path.</li>
+<li><strong>Sort a narrow projection.</strong> You only need the key columns in memory to sort; the rest can be carried along.</li>
+<li><strong>Check whether it is already sorted.</strong> A column that is already in order costs nothing to keep in order.</li>
+</ul>
+<h2>Check your own file</h2>
+<pre><code>pqt advise file.parquet</code></pre>
+<p>A <code>not-sorted</code> warning means the row groups' ranges overlap — a reader cannot skip anything. And this is the number for the other side of it:</p>
+<pre><code>pqt lookup file.parquet --column id --op &quot;&gt;&quot; --value 19000</code></pre>
+<p>It says how many bytes a reader has to fetch to answer that predicate: the metadata it must read first, plus the row groups that might contain the value.</p>
+<h2>Reproducing this</h2>
+<p><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/11-lookup-bytes.luau"><code>lab/11-lookup-bytes.luau</code></a> — the same rows, written twice, one variable changed.</p>
+</article>
+</div></main>
+<footer class="site-footer"><div class="wrap">
+<p class="footer-mark"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg> Parquet, measured</p>
+<p>The Parquet tools and the experiments behind these pages: <a href="https://github.com/sumimi-dev/parquet-cli">parquet-cli</a> and <a href="https://github.com/sumimi-dev/parquet">this site</a>.</p>
+<ul>
+<li><a href="../../../">Home</a></li>
+<li><a href="../../../docs/">Docs</a></li>
+<li><a href="../../../blog/">Blog</a></li>
+<li><a href="../../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul>
+</div></footer>
+</body></html>

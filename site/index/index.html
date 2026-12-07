@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parquet, measured</title>
+<meta name="description" content="Best practices for Parquet with the numbers behind them: what actually makes a file smaller, what makes a lookup cheaper, and which of the usual advice does not survive measurement.">
+<link rel="canonical" href="https://sumimi.dev/parquet/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Parquet, measured">
+<meta property="og:title" content="Parquet, measured">
+<meta property="og:description" content="Best practices for Parquet with the numbers behind them: what actually makes a file smaller, what makes a lookup cheaper, and which of the usual advice does not survive measurement.">
+<meta property="og:image" content="https://sumimi.dev/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Parquet, measured">
+<meta name="twitter:description" content="Best practices for Parquet with the numbers behind them: what actually makes a file smaller, what makes a lookup cheaper, and which of the usual advice does not survive measurement.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23f97316'%3E%3Cellipse cx='7.4' cy='13.2' rx='2.9' ry='3.9' transform='rotate(-20 7.4 13.2)'/%3E%3Cellipse cx='12.8' cy='8.8' rx='2.8' ry='3.9' transform='rotate(-7 12.8 8.8)'/%3E%3Cellipse cx='19.2' cy='8.8' rx='2.8' ry='3.9' transform='rotate(7 19.2 8.8)'/%3E%3Cellipse cx='24.6' cy='13.2' rx='2.9' ry='3.9' transform='rotate(20 24.6 13.2)'/%3E%3Cpath d='M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg><span>Parquet</span></a>
+<nav class="site-nav" aria-label="Main"><ul>
+<li><a href="../../">Home</a></li>
+<li><a href="../../docs/">Docs</a></li>
+<li><a href="../../blog/">Blog</a></li>
+<li><a href="../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul></nav>
+</div></header>
+<main id="main"><div class="wrap">
+<p class="post-meta"><time datetime="2026-12-07">7 December 2026</time></p>
+<h1 class="page-title">Parquet, measured</h1>
+<p class="page-lede">Every rule on these pages has a number behind it — the same rows, the same machine, the same row group size. Where the usual advice is wrong, we say so and show the measurement.</p>
+<article class="post-body">
+<h2>What this is</h2>
+<p>Most writing about Parquet is one of two things: a <strong>specification</strong> (accurate, and silent about what to do) or a <strong>blog post</strong> (advice, and no numbers). So every decision gets gambled on again: which codec, how big a row group, sort or not, dictionary or not, which encoding, keep the page index, is a bloom filter worth it.</p>
+<p>This library is the third thing: <strong>rules with the measurement attached</strong>. Same rows, same machine, same row group size, one variable per experiment. Where the usual advice is wrong — or right for a reason nobody states — we say so and show what we measured.</p>
+<p>Everything here is reproducible with an open tool: <a href="https://github.com/sumimi-dev/parquet-cli"><code>parquet-cli</code></a> (<code>pqt</code>), and the experiments live in its <code>lab/</code> directory, one file each, in Lua.</p>
+<h2>Where the usual advice does not survive</h2>
+<table><thead><tr>
+<th>What you will read elsewhere</th>
+<th>What we measured</th>
+</tr></thead><tbody>
+<tr>
+<td>"Use BYTE_STREAM_SPLIT for float columns — up to 28% smaller"</td>
+<td><strong>It is a loss under zstd.</strong> It splits a float's bytes into streams, which is exactly what zstd likes to do <em>across</em> values. Turning it on made our test file <strong>39% larger</strong> (1,505,040 → 2,092,729 bytes). DuckDB applies it by default in v2 — on data with a real float column that made its v2 file <strong>10% larger than its v1</strong> (1,915,298 → 2,107,554); where the float columns are empty it costs nothing, and the delta encoding on the integer columns wins instead.</td>
+</tr>
+<tr>
+<td>"Turn the dictionary off for high-cardinality columns"</td>
+<td>Right, but the reason is <strong>bytes</strong>, not cardinality. A column of 16-byte ids with 47% different values: dictionary 4,625,464 bytes, plain 2,299,646. The rule we ship weighs the dictionary in bytes against the values it replaces.</td>
+</tr>
+<tr>
+<td>"Push the compression level to 9 or 19"</td>
+<td><strong>Switching codec is worth an order of magnitude more than the level.</strong> Same rows: snappy 90,144 bytes, zstd level 1 30,417, zstd level 19 29,707. The level is worth 2%; the codec is worth 66%.</td>
+</tr>
+<tr>
+<td>"Sorting your data makes the file 27% smaller"</td>
+<td>True, and the bigger effect is on <strong>reads</strong>. Sorted, a lookup reads 8,737 bytes; the same rows shuffled, 42,516 — <strong>4.9× the bytes</strong>, because the row groups stop being skippable.</td>
+</tr>
+<tr>
+<td>"The 20,000-row page limit silently binds first"</td>
+<td>True, and here is the size of it: one page per row group instead of one page per 20,000 rows is <strong>1–6% smaller</strong>. Every page carries its own header and its own compressor window.</td>
+</tr>
+</tbody></table>
+<h2>The library</h2>
+<ul>
+<li><strong>Best practices, measured</strong> — the pages below; each one is a question somebody actually asks, answered with numbers and a script you can run.</li>
+<li><strong><a href="tools/parquet-cli/">Tools</a></strong> — the CLI that measures all of it.</li>
+<li><strong><a href="methodology/">Methodology</a></strong> — how an experiment here is set up, and the three rules that keep the numbers comparable.</li>
+</ul>
+<h2>Why it is here</h2>
+<p>We build <a href="https://github.com/sumimi-dev/sumimi">Sumimi</a>, an open-source analytics product whose cold tier is Parquet. Its storage decisions are measured, not guessed, and this is where the measurements are published — including the ones that turned out to contradict what we expected.</p>
+<h2>Reproducing anything here</h2>
+<p>Every number on these pages came from a script in the tool's <code>lab/</code> directory, run on the same rows with the same settings. If a page quotes a number, the script that produced it is named, and the conditions it was measured under are on the page.</p>
+</article>
+</div></main>
+<footer class="site-footer"><div class="wrap">
+<p class="footer-mark"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg> Parquet, measured</p>
+<p>The Parquet tools and the experiments behind these pages: <a href="https://github.com/sumimi-dev/parquet-cli">parquet-cli</a> and <a href="https://github.com/sumimi-dev/parquet">this site</a>.</p>
+<ul>
+<li><a href="../../">Home</a></li>
+<li><a href="../../docs/">Docs</a></li>
+<li><a href="../../blog/">Blog</a></li>
+<li><a href="../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul>
+</div></footer>
+</body></html>

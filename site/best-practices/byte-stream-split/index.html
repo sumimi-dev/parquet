@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is BYTE_STREAM_SPLIT worth it? Under zstd, it is a loss</title>
+<meta name="description" content="BYTE_STREAM_SPLIT is the encoding everyone recommends for float columns. Measured under zstd it made our test file 39% bigger, and it is why DuckDB&#x27;s v2 file can come out larger than its v1.">
+<link rel="canonical" href="https://sumimi.dev/parquet/best-practices/byte-stream-split/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Parquet, measured">
+<meta property="og:title" content="Is BYTE_STREAM_SPLIT worth it? Under zstd, it is a loss">
+<meta property="og:description" content="BYTE_STREAM_SPLIT is the encoding everyone recommends for float columns. Measured under zstd it made our test file 39% bigger, and it is why DuckDB&#x27;s v2 file can come out larger than its v1.">
+<meta property="og:image" content="https://sumimi.dev/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Is BYTE_STREAM_SPLIT worth it? Under zstd, it is a loss">
+<meta name="twitter:description" content="BYTE_STREAM_SPLIT is the encoding everyone recommends for float columns. Measured under zstd it made our test file 39% bigger, and it is why DuckDB&#x27;s v2 file can come out larger than its v1.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="../../../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23f97316'%3E%3Cellipse cx='7.4' cy='13.2' rx='2.9' ry='3.9' transform='rotate(-20 7.4 13.2)'/%3E%3Cellipse cx='12.8' cy='8.8' rx='2.8' ry='3.9' transform='rotate(-7 12.8 8.8)'/%3E%3Cellipse cx='19.2' cy='8.8' rx='2.8' ry='3.9' transform='rotate(7 19.2 8.8)'/%3E%3Cellipse cx='24.6' cy='13.2' rx='2.9' ry='3.9' transform='rotate(20 24.6 13.2)'/%3E%3Cpath d='M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg><span>Parquet</span></a>
+<nav class="site-nav" aria-label="Main"><ul>
+<li><a href="../../../">Home</a></li>
+<li><a href="../../../docs/">Docs</a></li>
+<li><a href="../../../blog/">Blog</a></li>
+<li><a href="../../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul></nav>
+</div></header>
+<main id="main"><div class="wrap">
+<p class="post-meta"><time datetime="2026-12-07">7 December 2026</time></p>
+<h1 class="page-title">Is BYTE_STREAM_SPLIT worth it? Under zstd, it is a loss</h1>
+<p class="page-lede">It splits a float's bytes into streams — which is exactly what zstd likes to do <em>across</em> values. The advice was written for codecs that do not compress at all.</p>
+<article class="post-body">
+<h2>The advice</h2>
+<p>BYTE_STREAM_SPLIT is the encoding for float columns. It takes the eight bytes of a double and writes them as eight separate streams, so a codec that likes similar bytes next to each other can find them. It is widely recommended, and DuckDB applies it by default when it writes Parquet version 2.</p>
+<h2>What we measured</h2>
+<p>Our test data: 200,000 rows, five columns — a sequential id, a monotonic timestamp, a low-cardinality region, a medium-cardinality path, and a random double. Written with zstd level 3, row groups of 100,000 rows.</p>
+<table><thead><tr>
+<th></th>
+<th>bytes</th>
+</tr></thead><tbody>
+<tr>
+<td>v2, the float column plain</td>
+<td>1,505,040</td>
+</tr>
+<tr>
+<td>v2, the float column BYTE_STREAM_SPLIT</td>
+<td>2,092,729</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>+39.0%</strong></td>
+</tr>
+</tbody></table>
+<p>The same data through DuckDB's writer, which applies BYTE_STREAM_SPLIT to the float column in v2:</p>
+<table><thead><tr>
+<th></th>
+<th>bytes</th>
+</tr></thead><tbody>
+<tr>
+<td>DuckDB v1, level 3</td>
+<td>1,915,298</td>
+</tr>
+<tr>
+<td>DuckDB v2, level 3</td>
+<td>2,107,554</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>+10.0%</strong></td>
+</tr>
+</tbody></table>
+<p><strong>That is why a v2 file can come out larger than a v1 file</strong> — and it is worth knowing, because v2 is otherwise the better format (its delta encodings win back more than BYTE_STREAM_SPLIT loses).</p>
+<h2>When it does not cost anything</h2>
+<p>On our real dataset — 2.9 million rows, 30 columns, of which the float columns are empty — DuckDB's v2 file is <em>smaller</em> than its v1:</p>
+<table><thead><tr>
+<th></th>
+<th>bytes</th>
+</tr></thead><tbody>
+<tr>
+<td>DuckDB v1, level 3</td>
+<td>64,724,232</td>
+</tr>
+<tr>
+<td>DuckDB v2, level 3</td>
+<td>64,526,064</td>
+</tr>
+<tr>
+<td></td>
+<td>−0.3%</td>
+</tr>
+</tbody></table>
+<p>Because there was no float data to rearrange, BYTE_STREAM_SPLIT cost nothing, and the delta encoding on the integer columns won instead. <strong>So the honest statement is conditional</strong>: BYTE_STREAM_SPLIT is a loss <em>when there are float values to write</em>, and free when there are not.</p>
+<h2>Why</h2>
+<p>zstd finds matches across the byte stream it is given. A double's eight bytes are not random — the exponent bytes repeat, the mantissa's high bytes repeat — so PLAIN gives zstd long, repeated sequences to match.</p>
+<p>BYTE_STREAM_SPLIT takes those bytes apart. The exponent stream becomes one page of almost-identical bytes, and the mantissa streams become eight pages of noise. zstd now has nothing to match across values, and the split costs eight pages of headers and eight separate compression contexts.</p>
+<p>The advice was written for the case where the data is not compressed at all — then rearranging the bytes is free, and a codec that only matches within a value can still find the patterns. <strong>Under zstd, the rearrangement gives away the structure the codec was using.</strong></p>
+<h2>What to do instead</h2>
+<ul>
+<li><strong>Leave float columns plain</strong> under zstd or brotli. That is what the writer in <code>parquet-cli</code> does by default.</li>
+<li>If you must write Parquet v2, check that your writer's v2 default is not applying BYTE_STREAM_SPLIT behind your back.</li>
+</ul>
+<h2>Check your own file</h2>
+<pre><code>pqt columns file.parquet</code></pre>
+<p>The <code>encodings</code> column of every column says which encodings its pages use. A float column with <code>BYTE_STREAM_SPLIT</code> in there is the thing to look at.</p>
+<h2>Reproducing this</h2>
+<p>The experiment is <a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/04-shapes.luau"><code>lab/04-shapes.luau</code></a> in the tool's repository. Same rows, same row group size, one variable.</p>
+<h2>One more thing this page is not saying</h2>
+<p>BYTE_STREAM_SPLIT is not broken. It is the right encoding for a codec that does not compress the data itself, and it is why the Parquet format has it. The mistake is assuming it helps when the codec underneath is good.</p>
+</article>
+</div></main>
+<footer class="site-footer"><div class="wrap">
+<p class="footer-mark"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg> Parquet, measured</p>
+<p>The Parquet tools and the experiments behind these pages: <a href="https://github.com/sumimi-dev/parquet-cli">parquet-cli</a> and <a href="https://github.com/sumimi-dev/parquet">this site</a>.</p>
+<ul>
+<li><a href="../../../">Home</a></li>
+<li><a href="../../../docs/">Docs</a></li>
+<li><a href="../../../blog/">Blog</a></li>
+<li><a href="../../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul>
+</div></footer>
+</body></html>

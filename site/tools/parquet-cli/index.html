@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>parquet-cli: the tool that measures all of this</title>
+<meta name="description" content="pqt is a Parquet CLI for agents and people: it measures a file, says what could be better, writes it another way to see what it weighs, and can be driven from Lua.">
+<link rel="canonical" href="https://sumimi.dev/parquet/tools/parquet-cli/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Parquet, measured">
+<meta property="og:title" content="parquet-cli: the tool that measures all of this">
+<meta property="og:description" content="pqt is a Parquet CLI for agents and people: it measures a file, says what could be better, writes it another way to see what it weighs, and can be driven from Lua.">
+<meta property="og:image" content="https://sumimi.dev/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="parquet-cli: the tool that measures all of this">
+<meta name="twitter:description" content="pqt is a Parquet CLI for agents and people: it measures a file, says what could be better, writes it another way to see what it weighs, and can be driven from Lua.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="../../../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23f97316'%3E%3Cellipse cx='7.4' cy='13.2' rx='2.9' ry='3.9' transform='rotate(-20 7.4 13.2)'/%3E%3Cellipse cx='12.8' cy='8.8' rx='2.8' ry='3.9' transform='rotate(-7 12.8 8.8)'/%3E%3Cellipse cx='19.2' cy='8.8' rx='2.8' ry='3.9' transform='rotate(7 19.2 8.8)'/%3E%3Cellipse cx='24.6' cy='13.2' rx='2.9' ry='3.9' transform='rotate(20 24.6 13.2)'/%3E%3Cpath d='M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../../"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg><span>Parquet</span></a>
+<nav class="site-nav" aria-label="Main"><ul>
+<li><a href="../../../">Home</a></li>
+<li><a href="../../../docs/">Docs</a></li>
+<li><a href="../../../blog/">Blog</a></li>
+<li><a href="../../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul></nav>
+</div></header>
+<main id="main"><div class="wrap">
+<p class="post-meta"><time datetime="2026-12-07">7 December 2026</time></p>
+<h1 class="page-title">parquet-cli: the tool that measures all of this</h1>
+<p class="page-lede">Everything on this site was measured with it. Every command has a JSON form, and the whole command line is available from Lua — which is how the experiments are written.</p>
+<article class="post-body">
+<h2>Install</h2>
+<pre><code>cargo install parquet-cli</code></pre>
+<p>The binary is called <code>pqt</code>.</p>
+<h2>What it does</h2>
+<pre><code>pqt info events.parquet --lookup-cost   # the file&#x27;s facts, and what one lookup reads
+pqt columns events.parquet --scan       # per column: values, nulls, bounds, bytes
+pqt advise events.parquet               # what could be better about this file
+pqt compare shards/                     # where several files disagree
+pqt bench events.parquet --with &quot;zstd:19&quot;  # what it would weigh written that way
+pqt sort events.parquet --by id --out sorted.parquet
+pqt page events.parquet --column id     # every page: where, how big, the first bytes
+pqt lookup events.parquet --column id --op &quot;&gt;&quot; --value 100  # what a lookup reads
+pqt validate events.parquet             # is the file sound?</code></pre>
+<p>Every command takes <code>--json</code> and then prints one object on stdout, so the caller is usually a program rather than a person.</p>
+<h2>The vocabulary is DuckDB's</h2>
+<p>The settings are named after DuckDB's <code>COPY ... TO</code> options, so somebody who knows DuckDB already knows them:</p>
+<pre><code>pqt bench events.parquet --with &quot;compression=zstd&quot; --with &quot;compression_level=19&quot;
+pqt bench events.parquet --with &quot;row_group_size=1000&quot;
+pqt bench events.parquet --with &quot;dictionary=off&quot;
+pqt bench events.parquet --with &quot;write_bloom_filter=on&quot;</code></pre>
+<p>The short forms work too (<code>zstd:19</code>, <code>row-group:1000</code>, <code>dictionary:off</code>). A misspelled option is an error, and an option that is not implemented says so — nothing is quietly ignored.</p>
+<h2>Driving it from Lua</h2>
+<p>The whole command line is available from a script, which is how the experiments on this site are written:</p>
+<pre><code>local facts = pqt.info(&quot;file.parquet&quot;)
+local cost  = pqt.lookup(&quot;file.parquet&quot;, { column = &quot;id&quot;, op = &quot;&gt;&quot;, value = 19000 })
+local bench = pqt.bench(&quot;file.parquet&quot;, { compression = &quot;zstd&quot;, compression_level = 19 })
+local written = pqt.write(&quot;out.parquet&quot;, { { id = 1, country = &quot;US&quot; } },
+                          { compression = &quot;zstd&quot;, parquet_version = &quot;v2&quot; })</code></pre>
+<pre><code>pqt script experiment.luau file.parquet</code></pre>
+<p>The standard library the scripts get: <code>io</code>, <code>json</code>, <code>csv</code>, and the file part of <code>os</code> (<code>execute</code>, <code>getenv</code>, <code>listdir</code>, <code>mkdir</code>, <code>remove</code>, <code>rename</code>, <code>stat</code>).</p>
+<h2>The experiments are in the repository</h2>
+<p><code>lab/</code> has one file per experiment. Each file starts with <strong>how the same measurement was done outside the tool</strong> — Python, or Rust — and then the version that runs here:</p>
+<ul>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/01-metadata-cost.luau">metadata cost</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/02-column-diff.luau">column by column</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/03-level-curve.luau">the compression-level curve</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/04-shapes.luau">shapes and encodings</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/05-matrix.luau">the matrix</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/06-page-bytes.luau">the page bytes</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/07-thrift-sniff.luau">what that stretch of bytes is</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/08-page-bloom-index.luau">the account, per column</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/09-verify.luau">are the values the same</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/10-bloom-rules.luau">DuckDB's rule for bloom filters</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/11-lookup-bytes.luau">what a lookup reads</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet-cli/blob/main/lab/12-page-stats.luau">each page's range</a></li>
+</ul>
+<h2>For agents</h2>
+<p>There is a skill for it: <a href="https://github.com/sumimi-dev/parquet-cli/blob/main/skill/SKILL.md"><code>skill/SKILL.md</code></a>. It is the short version of this page — the vocabulary, the three or four things worth doing, and the traps.</p>
+<h2>Also: DuckDB, packaged for agents</h2>
+<p><a href="https://github.com/sumimi-dev/dudb"><code>dudb</code></a> is DuckDB 2.0 with the parts an agent needs: a query linter, a sqllogictest runner, a Lua data generator, an HTTP door, and an MCP server. The experiments here use it to write the other side of every comparison, so both sides are the same rows.</p>
+</article>
+</div></main>
+<footer class="site-footer"><div class="wrap">
+<p class="footer-mark"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg> Parquet, measured</p>
+<p>The Parquet tools and the experiments behind these pages: <a href="https://github.com/sumimi-dev/parquet-cli">parquet-cli</a> and <a href="https://github.com/sumimi-dev/parquet">this site</a>.</p>
+<ul>
+<li><a href="../../../">Home</a></li>
+<li><a href="../../../docs/">Docs</a></li>
+<li><a href="../../../blog/">Blog</a></li>
+<li><a href="../../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul>
+</div></footer>
+</body></html>
