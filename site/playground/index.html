@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open a Parquet file in your browser</title>
+<meta name="description" content="The measuring tool, as a WebAssembly module: pick a file, and see what every command says about it — the facts, the columns, the pages, what a lookup reads.">
+<link rel="canonical" href="https://sumimi.dev/parquet/playground/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Parquet, measured">
+<meta property="og:title" content="Open a Parquet file in your browser">
+<meta property="og:description" content="The measuring tool, as a WebAssembly module: pick a file, and see what every command says about it — the facts, the columns, the pages, what a lookup reads.">
+<meta property="og:image" content="https://sumimi.dev/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Open a Parquet file in your browser">
+<meta name="twitter:description" content="The measuring tool, as a WebAssembly module: pick a file, and see what every command says about it — the facts, the columns, the pages, what a lookup reads.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23f97316'%3E%3Cellipse cx='7.4' cy='13.2' rx='2.9' ry='3.9' transform='rotate(-20 7.4 13.2)'/%3E%3Cellipse cx='12.8' cy='8.8' rx='2.8' ry='3.9' transform='rotate(-7 12.8 8.8)'/%3E%3Cellipse cx='19.2' cy='8.8' rx='2.8' ry='3.9' transform='rotate(7 19.2 8.8)'/%3E%3Cellipse cx='24.6' cy='13.2' rx='2.9' ry='3.9' transform='rotate(20 24.6 13.2)'/%3E%3Cpath d='M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="../../"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg><span>Parquet</span></a>
+<nav class="site-nav" aria-label="Main"><ul>
+<li><a href="../../">Home</a></li>
+<li><a href="../../docs/">Docs</a></li>
+<li><a href="../../blog/">Blog</a></li>
+<li><a href="../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul></nav>
+</div></header>
+<main id="main"><div class="wrap">
+<p class="post-meta"><time datetime="2026-12-07">7 December 2026</time></p>
+<h1 class="page-title">Open a Parquet file in your browser</h1>
+<p class="page-lede">The same code that measures the files on this site, compiled to WebAssembly and running in your page. Nothing is uploaded: the file stays in your browser.</p>
+<article class="post-body">
+<div class="playground">
+  <p class="page-lede">
+    The same code that measures the files on this site, compiled to WebAssembly and
+    running in your page. **Nothing is uploaded** — the file stays in your browser.
+  </p>
+
+  <div class="pg-drop" id="pg-drop">
+    <p><strong>Drop a Parquet file here</strong>, or</p>
+    <p>
+      <input type="file" id="pg-file" accept=".parquet">
+      <button type="button" id="pg-sample">use the sample file</button>
+    </p>
+    <p class="pg-note" id="pg-note">loading the module…</p>
+  </div>
+
+  <div id="pg-results" hidden>
+    <h2 id="pg-file-name"></h2>
+    <div id="pg-commands"></div>
+  </div>
+</div>
+
+<style>
+.pg-drop {
+  border: 2px dashed var(--border, #d5d5d5);
+  border-radius: 8px;
+  padding: 1.5rem;
+  text-align: center;
+  margin: 1.5rem 0;
+}
+.pg-drop.drag { border-color: #f97316; }
+.pg-note { color: #666; font-size: 0.9rem; }
+.pg-cmd { margin: 1.5rem 0; }
+.pg-cmd h3 {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  margin: 0 0 0.35rem;
+}
+.pg-cmd pre {
+  background: rgba(127, 127, 127, 0.08);
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font-size: 0.85rem;
+  border-radius: 6px;
+}
+.pg-err { color: #b45309; }
+</style>
+
+<script src="../assets/pqt-wasm.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // The commands, in the order they answer a question: what is this file, what
+  // is in it, what does it look like inside, and what does a lookup cost.
+  var COMMANDS = [
+    { title: "pqt info", request: { command: "info" } },
+    { title: "pqt schema", request: { command: "schema" } },
+    { title: "pqt columns", request: { command: "columns" } },
+    { title: "pqt page --column id", request: { command: "page", column: "id", bytes: 12 } },
+    {
+      title: "pqt lookup --column id --op > --value 1001000",
+      request: {
+        command: "lookup",
+        condition: { column: "id", op: ">", value: 1001000 },
+      },
+    },
+    { title: "pqt advise", request: { command: "advise" } },
+    { title: "pqt validate", request: { command: "validate" } },
+  ];
+
+  var note = document.getElementById("pg-note");
+
+  function say(text) {
+    note.textContent = text;
+  }
+
+  function show(fileName, bytes) {
+    var results = document.getElementById("pg-results");
+    var commands = document.getElementById("pg-commands");
+    document.getElementById("pg-file-name").textContent =
+      fileName + " — " + bytes.length.toLocaleString() + " bytes";
+    commands.innerHTML = "";
+    results.hidden = false;
+
+    COMMANDS.forEach(function (command) {
+      var section = document.createElement("div");
+      section.className = "pg-cmd";
+      var heading = document.createElement("h3");
+      heading.textContent = command.title;
+      var block = document.createElement("pre");
+      section.appendChild(heading);
+      section.appendChild(block);
+      commands.appendChild(section);
+
+      var answer;
+      try {
+        answer = PQT.call(command.request, bytes);
+      } catch (error) {
+        block.innerHTML = '<span class="pg-err">' + error.message + "</span>";
+        return;
+      }
+      if (answer && answer.error) {
+        block.innerHTML = '<span class="pg-err">' + answer.error + "</span>";
+        return;
+      }
+      block.textContent = JSON.stringify(answer, null, 2);
+    });
+  }
+
+  function readFile(file) {
+    file.arrayBuffer().then(function (buffer) {
+      show(file.name, new Uint8Array(buffer));
+    });
+  }
+
+  PQT.load("../assets/pqt.wasm")
+    .then(function () {
+      say("ready — drop a file, or use the sample.");
+      document.getElementById("pg-sample").addEventListener("click", function () {
+        fetch("../sample/events.parquet")
+          .then(function (response) { return response.arrayBuffer(); })
+          .then(function (buffer) {
+            show("events.parquet (the sample)", new Uint8Array(buffer));
+          });
+      });
+      document.getElementById("pg-file").addEventListener("change", function (event) {
+        if (event.target.files.length) readFile(event.target.files[0]);
+      });
+      var drop = document.getElementById("pg-drop");
+      ["dragenter", "dragover"].forEach(function (name) {
+        drop.addEventListener(name, function (event) {
+          event.preventDefault();
+          drop.classList.add("drag");
+        });
+      });
+      ["dragleave", "drop"].forEach(function (name) {
+        drop.addEventListener(name, function (event) {
+          event.preventDefault();
+          drop.classList.remove("drag");
+        });
+      });
+      drop.addEventListener("drop", function (event) {
+        if (event.dataTransfer.files.length) readFile(event.dataTransfer.files[0]);
+      });
+    })
+    .catch(function (error) {
+      say("the module did not load: " + error.message);
+    });
+})();
+</script>
+
+</article>
+</div></main>
+<footer class="site-footer"><div class="wrap">
+<p class="footer-mark"><svg viewBox="0 0 32 32" role="img" aria-label="Sumimi"><g fill="currentColor"><ellipse cx="7.4" cy="13.2" rx="2.9" ry="3.9" transform="rotate(-20 7.4 13.2)"/><ellipse cx="12.8" cy="8.8" rx="2.8" ry="3.9" transform="rotate(-7 12.8 8.8)"/><ellipse cx="19.2" cy="8.8" rx="2.8" ry="3.9" transform="rotate(7 19.2 8.8)"/><ellipse cx="24.6" cy="13.2" rx="2.9" ry="3.9" transform="rotate(20 24.6 13.2)"/><path d="M9.3 21.2c0-2.8 3-5 6.7-5s6.7 2.2 6.7 5c0 2.5-2.1 4.2-4.4 4.2-.9 0-1.6-.3-2.3-.3s-1.4.3-2.3.3c-2.3 0-4.4-1.7-4.4-4.2z"/></g></svg> Parquet, measured</p>
+<p>The Parquet tools and the experiments behind these pages: <a href="https://github.com/sumimi-dev/parquet-cli">parquet-cli</a> and <a href="https://github.com/sumimi-dev/parquet">this site</a>.</p>
+<ul>
+<li><a href="../../">Home</a></li>
+<li><a href="../../docs/">Docs</a></li>
+<li><a href="../../blog/">Blog</a></li>
+<li><a href="../">Parquet</a></li>
+<li><a href="https://github.com/sumimi-dev/parquet">GitHub</a></li>
+</ul>
+</div></footer>
+</body></html>

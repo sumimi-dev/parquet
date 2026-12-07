@@ -35,6 +35,9 @@ experiments live in its `lab/` directory, one file each, in Lua.
 
 ## The library
 
+- **[Open a file in your browser](playground/)** — the measuring tool,
+  compiled to WebAssembly: pick a Parquet file and see what every command
+  says about it. Nothing is uploaded.
 - **Best practices, measured** — the pages below; each one is a question
   somebody actually asks, answered with numbers and a script you can run.
 - **[Tools](tools/parquet-cli/)** — the CLI that measures all of it.

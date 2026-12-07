@@ -14,6 +14,7 @@ from __future__ import annotations
 import html
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -264,7 +265,12 @@ def page(meta: dict, body: str, depth: int, url_path: str) -> str:
     main.append(f'<h1 class="page-title">{inline(title)}</h1>')
     if lede:
         main.append(f'<p class="page-lede">{inline(lede)}</p>')
-    main.append(f'<article class="post-body">\n{body}\n</article>')
+    if meta.get("raw") == "true":
+        # A page that carries its own script (the playground) ⇒ its body is
+        # already HTML.
+        main.append(f'<article class="post-body">\n{body}\n</article>')
+    else:
+        main.append(f'<article class="post-body">\n{markdown(body)}\n</article>')
     main.append("</div></main>")
 
     foot = ['<footer class="site-footer"><div class="wrap">']
@@ -296,6 +302,17 @@ def collect() -> list[tuple[Path, dict, str]]:
     return found
 
 
+def copy_tree(name: str) -> None:
+    """Copy a directory (the assets, the sample) into the site."""
+    source = ROOT / name
+    if not source.exists():
+        return
+    target = SITE / name
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
+
+
 def main() -> int:
     if not CONTENT.exists():
         print("no content/ directory", file=sys.stderr)
@@ -308,8 +325,10 @@ def main() -> int:
         url = "/".join(parts) + "/"
         target = SITE / relative / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(page(meta, markdown(body), depth, url))
+        target.write_text(page(meta, body, depth, url))
         print(f"  {url}")
+    for name in ("assets", "sample"):
+        copy_tree(name)
     print(f"{len(pages)} pages")
     return 0
 
