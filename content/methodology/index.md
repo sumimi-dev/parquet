@@ -41,31 +41,27 @@ conditions is folklore with extra steps.
 ## Two languages, one experiment
 
 Each experiment exists twice: once in Python (the way it was first measured,
-outside the tool) and once in Lua (the way it lives now). **The question worth
-asking is what the second one buys**, so it is measured:
+outside the tool) and once in Lua (the way it lives now). Both read **the same
+input** and both do the same work — the code carries no comments at all, and
+the notes are in a Markdown file beside it.
 
 | | Python | Lua |
 |---|---|---|
-| lines of code (comments and blank lines out) | 32–72 | 47–62 |
-| lines in total | 42–82 | 93–114 |
-| the heaviest experiment | 1.25 s | 0.67 s |
+| lines of code, per experiment | 33–73 | 28–59 |
+| the same experiment, wall clock | 0.09–0.53 s | 0.01–0.54 s |
 
-**The code lines go both ways** — in one experiment the Lua version is
-*shorter*. What differs is the work: the Lua version also writes the DuckDB
-side of the comparison and asserts the result.
+**At equal expressive power the two are the same.** The Lua is as short or
+shorter, and the times match.
 
-**The total lines are longer, and that is the header**: the old way, the
-question, the conclusion. Documentation, not code.
+**What differs is the API, not the language**: the metadata-cost experiment is
+29 lines in Lua and 72 in Python, because `pqt.info` hands over the whole
+accounting in one call, while the Python side has to walk the row groups, work
+out the offsets, and guess at thrift.
 
-**Lua is faster** — between twice and four times — but only where the
-measuring actually happens: the measuring moved from Python into Rust (the
-tool), and Lua only orchestrates. Not an order of magnitude.
-
-⇒ **What the second version buys is neither speed nor brevity: it is that the
-number does not rot.** The Python versions were one-off rigs in a temporary
-directory; they are kept now as the record of how each measurement was first
-made, and the comparison itself is an experiment
-(`lab/13-two-languages.luau`).
+**So the earlier "several times faster" numbers were not about languages** —
+the two sides were doing different amounts of work. The only reason to use
+Lua here is that it is the tool's own language: every capability of `pqt` is
+reachable from a script.
 
 ## What an experiment here looks like
 
