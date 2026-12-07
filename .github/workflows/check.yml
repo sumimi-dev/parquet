@@ -1,0 +1,34 @@
+# The pages in `site/` are generated from `content/`.
+#
+# So they have to match: if somebody edits a page by hand, or forgets to
+# rebuild, the repository stops being the source of truth and the published
+# site says something nobody wrote. This check fails in that case.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: The pages match the source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: python3 scripts/build.py
+
+      - name: The pages are the generated ones
+        run: |
+          if ! git diff --quiet -- site/; then
+            echo "site/ is not what scripts/build.py writes — run it and commit the result:"
+            git diff --stat -- site/
+            exit 1
+          fi
+          echo "the pages match the source"
