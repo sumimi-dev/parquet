@@ -85,6 +85,7 @@ version that runs here:
 - [DuckDB's rule for bloom filters](https://github.com/sumimi-dev/parquet-cli/blob/main/lab/10-bloom-rules.luau)
 - [what a lookup reads](https://github.com/sumimi-dev/parquet-cli/blob/main/lab/11-lookup-bytes.luau)
 - [each page's range](https://github.com/sumimi-dev/parquet-cli/blob/main/lab/12-page-stats.luau)
+- [Lua against Python](https://github.com/sumimi-dev/parquet-cli/blob/main/lab/13-two-languages.luau)
 
 ## For agents
 
