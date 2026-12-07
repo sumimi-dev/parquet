@@ -46,17 +46,20 @@ asking is what the second one buys**, so it is measured:
 
 | | Python | Lua |
 |---|---|---|
-| lines of code, per experiment | 33–40 | 73–90 |
-| the heaviest experiment | 1.28 s | 0.69 s |
+| lines of code (comments and blank lines out) | 32–72 | 47–62 |
+| lines in total | 42–82 | 93–114 |
+| the heaviest experiment | 1.25 s | 0.67 s |
 
-**Lua is not shorter — it is twice as long**, because it carries three things
-the Python did not: the old way in the header, an assertion (so the number
-cannot rot quietly), and the DuckDB side of the comparison (so the two sides
-cannot drift apart).
+**The code lines go both ways** — in one experiment the Lua version is
+*shorter*. What differs is the work: the Lua version also writes the DuckDB
+side of the comparison and asserts the result.
 
-**Lua is a little faster** — but only where the measuring actually happens:
-the measuring moved from Python into Rust (the tool), and Lua only orchestrates.
-That is under two times, not an order of magnitude.
+**The total lines are longer, and that is the header**: the old way, the
+question, the conclusion. Documentation, not code.
+
+**Lua is faster** — between twice and four times — but only where the
+measuring actually happens: the measuring moved from Python into Rust (the
+tool), and Lua only orchestrates. Not an order of magnitude.
 
 ⇒ **What the second version buys is neither speed nor brevity: it is that the
 number does not rot.** The Python versions were one-off rigs in a temporary

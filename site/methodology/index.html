@@ -54,18 +54,24 @@
 <th>Lua</th>
 </tr></thead><tbody>
 <tr>
-<td>lines of code, per experiment</td>
-<td>33–40</td>
-<td>73–90</td>
+<td>lines of code (comments and blank lines out)</td>
+<td>32–72</td>
+<td>47–62</td>
+</tr>
+<tr>
+<td>lines in total</td>
+<td>42–82</td>
+<td>93–114</td>
 </tr>
 <tr>
 <td>the heaviest experiment</td>
-<td>1.28 s</td>
-<td>0.69 s</td>
+<td>1.25 s</td>
+<td>0.67 s</td>
 </tr>
 </tbody></table>
-<p><strong>Lua is not shorter — it is twice as long</strong>, because it carries three things the Python did not: the old way in the header, an assertion (so the number cannot rot quietly), and the DuckDB side of the comparison (so the two sides cannot drift apart).</p>
-<p><strong>Lua is a little faster</strong> — but only where the measuring actually happens: the measuring moved from Python into Rust (the tool), and Lua only orchestrates. That is under two times, not an order of magnitude.</p>
+<p><strong>The code lines go both ways</strong> — in one experiment the Lua version is <em>shorter</em>. What differs is the work: the Lua version also writes the DuckDB side of the comparison and asserts the result.</p>
+<p><strong>The total lines are longer, and that is the header</strong>: the old way, the question, the conclusion. Documentation, not code.</p>
+<p><strong>Lua is faster</strong> — between twice and four times — but only where the measuring actually happens: the measuring moved from Python into Rust (the tool), and Lua only orchestrates. Not an order of magnitude.</p>
 <p>⇒ <strong>What the second version buys is neither speed nor brevity: it is that the number does not rot.</strong> The Python versions were one-off rigs in a temporary directory; they are kept now as the record of how each measurement was first made, and the comparison itself is an experiment (<code>lab/13-two-languages.luau</code>).</p>
 <h2>What an experiment here looks like</h2>
 <ul>
