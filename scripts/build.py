@@ -321,9 +321,13 @@ def main() -> int:
     for path, meta, body in pages:
         relative = path.relative_to(CONTENT).with_suffix("")
         parts = relative.parts
+        # `index.md` is the index of the directory it is in: the section's
+        # index is `site/index.html`, not `site/index/index.html`.
+        if parts and parts[-1] == "index":
+            parts = parts[:-1]
         depth = len(parts)
         url = "/".join(parts) + "/"
-        target = SITE / relative / "index.html"
+        target = SITE.joinpath(*parts) / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(page(meta, body, depth, url))
         print(f"  {url}")
